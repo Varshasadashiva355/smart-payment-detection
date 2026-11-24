@@ -1,0 +1,105 @@
+# SmartPay Guard — Enterprise Big Data & Real-Time Streaming Architecture
+# Components: Apache Kafka, Apache Hadoop (HDFS), Apache Hive, FastAPI, React
+version: '3.8'
+
+services:
+  # 1. Zookeeper (Cluster coordination for Kafka)
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: smartpay-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  # 2. Apache Kafka (Real-time transaction streaming)
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: smartpay-kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
+  # 3. Apache Hadoop HDFS NameNode (Distributed file master)
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: smartpay-hdfs-namenode
+    environment:
+      - CLUSTER_NAME=smartpay-lakehouse
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+    ports:
+      - "9870:9870"  # Web UI
+      - "9000:9000"  # IPC
+    volumes:
+      - hdfs_namenode:/hadoop/dfs/name
+
+  # 4. Apache Hadoop HDFS DataNode (Distributed file worker)
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: smartpay-hdfs-datanode
+    depends_on:
+      - namenode
+    environment:
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+    ports:
+      - "9864:9864"  # Web UI
+    volumes:
+      - hdfs_datanode:/hadoop/dfs/data
+
+  # 5. Apache Hive (SQL-based analysis over HDFS)
+  hive-server:
+    image: bde2020/hive:2.3.2-postgresql-metastore
+    container_name: smartpay-hive-server
+    depends_on:
+      - namenode
+      - datanode
+    ports:
+      - "10000:10000" # HiveServer2 Thrift
+      - "10002:10002" # Web UI
+    environment:
+      HIVE_CORE_CONF_fs_defaultFS: "hdfs://namenode:9000"
+
+  # 6. SmartPay API & Machine Learning Fraud Engine
+  api:
+    build: ./backend
+    container_name: smartpay-api
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    environment:
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - HDFS_NAMENODE_URL=hdfs://namenode:9000
+      - HIVE_HOST=hive-server
+      - HIVE_PORT=10000
+    depends_on:
+      - kafka
+      - namenode
+    volumes:
+      - ./backend/data/hdfs:/app/data/hdfs
+      - ./backend/ml:/app/ml
+
+  # 7. React Dashboard & Analytics Web UI
+  web:
+    build: ./frontend
+    container_name: smartpay-web
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_URL=http://localhost:8000/api/v1
+      - VITE_WS_URL=ws://localhost:8000/ws/alerts
+    depends_on:
+      - api
+
+volumes:
+  hdfs_namenode: {}
+  hdfs_datanode: {}

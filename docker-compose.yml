@@ -1,0 +1,36 @@
+# Blueprint Section 10: Docker Compose (one command to run everything)
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: spd
+      POSTGRES_PASSWORD: spdpass
+      POSTGRES_DB: spd
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  api:
+    build: ./backend
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql://spd:spdpass@db:5432/spd
+      JWT_SECRET: change-this-long-random-string
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+
+  web:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: "http://localhost:8000/api/v1"
+      VITE_WS_URL: "ws://localhost:8000/ws/alerts"
+    depends_on:
+      - api
+
+volumes:
+  pgdata: {}
