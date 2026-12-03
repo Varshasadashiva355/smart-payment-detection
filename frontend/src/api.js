@@ -27,7 +27,7 @@ export async function api(path, { method = "GET", body } = {}) {
       "Content-Type": "application/json",
       ...(token ? { Authorization: "Bearer " + token } : {}),
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: body ? (typeof body === "string" ? body : JSON.stringify(body)) : undefined,
   });
 
   if (res.status === 401) {
@@ -41,7 +41,19 @@ export async function api(path, { method = "GET", body } = {}) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.detail || "Something went wrong. Please try again.");
+    let errorMsg = "Something went wrong. Please try again.";
+    if (typeof data.detail === "string") {
+      errorMsg = data.detail;
+    } else if (Array.isArray(data.detail)) {
+      errorMsg = data.detail.map((d) => d.msg || (typeof d === "string" ? d : JSON.stringify(d))).join(" • ");
+    } else if (data.detail && typeof data.detail === "object") {
+      errorMsg = data.detail.msg || data.detail.message || JSON.stringify(data.detail);
+    } else if (typeof data.message === "string") {
+      errorMsg = data.message;
+    } else if (typeof data.error === "string") {
+      errorMsg = data.error;
+    }
+    throw new Error(errorMsg);
   }
   return data;
 }

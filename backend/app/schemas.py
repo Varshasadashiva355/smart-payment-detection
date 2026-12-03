@@ -19,11 +19,20 @@ class Token(BaseModel):
     email: Optional[str] = None
 
 class PaymentIn(BaseModel):
-    payee: str = Field(min_length=2)
-    amount: float = Field(gt=0, le=1_000_000)
-    method: str = "UPI"
-    device: str = "unknown"
-    city: str = "unknown"
+    payee: str = Field(min_length=1)
+    amount: float = Field(gt=0, le=10_000_000)
+    method: Optional[str] = "UPI"
+    payment_method: Optional[str] = None
+    device: Optional[str] = "unknown"
+    city: Optional[str] = "unknown"
+    category: Optional[str] = None
+    is_new_payee: Optional[bool] = False
+    is_new_device: Optional[bool] = False
+    is_new_city: Optional[bool] = False
+    velocity_5m: Optional[int] = 1
+
+    class Config:
+        extra = "allow"
 
 class PaymentOut(BaseModel):
     id: int
@@ -33,12 +42,16 @@ class PaymentOut(BaseModel):
     method: str
     status: str
     risk_score: float
-    reasons: Any
+    reasons: Any = []
     latency_ms: Optional[float] = 38.0
-    created_at: Any
+    created_at: Any = None
+    status_label: Optional[str] = None
+    alert_id: Optional[int] = None
+    action_required: Optional[str] = None
 
     class Config:
         from_attributes = True
+        extra = "allow"
 
 class DecisionIn(BaseModel):
     action: str  # approve | block | escalate | undo

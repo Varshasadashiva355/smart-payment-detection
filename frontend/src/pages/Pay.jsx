@@ -53,15 +53,35 @@ export default function Pay() {
     setDisputeFiled(false);
 
     try {
+      const numAmount = Number(form.amount);
+      if (isNaN(numAmount) || numAmount <= 0) {
+        throw new Error("Please enter a valid amount greater than Rs 0");
+      }
+      if (!form.payee || form.payee.trim().length < 2) {
+        throw new Error("Please enter a valid recipient VPA or phone number (minimum 2 characters)");
+      }
+
       const r = await pay({
-        ...form,
-        amount: Number(form.amount),
+        payee: form.payee.trim(),
+        amount: numAmount,
+        method: form.method || "UPI",
         device: "MacBook Pro M3 (Known Device)",
         city: "Bengaluru"
       });
       setResult(r);
     } catch (ex) {
-      setError(ex.message || "Payment processing failed.");
+      let msg = ex?.message || "Payment processing failed.";
+      if (typeof msg === "object") {
+        try {
+          msg = JSON.stringify(msg);
+        } catch (_) {
+          msg = String(msg);
+        }
+      }
+      if (msg === "[object Object]") {
+        msg = "Payment request failed. Please check payment details.";
+      }
+      setError(msg);
     } finally {
       setBusy(false);
     }
@@ -360,7 +380,7 @@ export default function Pay() {
                   <div className={`p-3 rounded-xl border text-xs font-mono ${
                     isNude ? "bg-rose-50 border-rose-200 text-rose-800" : "bg-rose-950/50 border-rose-800 text-rose-300"
                   }`}>
-                    {error}
+                    {typeof error === "string" ? error : JSON.stringify(error)}
                   </div>
                 )}
 
